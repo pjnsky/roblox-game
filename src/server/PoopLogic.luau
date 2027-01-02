@@ -35,4 +35,20 @@ function PoopLogic.takeFromBelly(belly: { string }, wantDiarrhea: boolean): stri
 	return nil
 end
 
+-- 던질 똥을 꺼낸다. 아까운 똥이 먼저 나가지 않도록 흔한 것부터 쓴다.
+function PoopLogic.takeForThrow(belly: { string }): string?
+	for _, kind in { "normal", "diarrhea", "gold", "rainbow" } do
+		local index = table.find(belly, kind)
+		if index then
+			return table.remove(belly, index)
+		end
+	end
+	return nil
+end
+
+-- 평평한 땅에서 range만큼 날아가는 데 필요한 처음 속도 (포물선 공식)
+function PoopLogic.launchSpeed(range: number, gravity: number, angle: number): number
+	return math.sqrt(range * gravity / math.sin(2 * angle))
+end
+
 return PoopLogic

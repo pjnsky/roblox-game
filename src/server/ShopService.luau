@@ -109,14 +109,14 @@ end
 
 local function useRevive(player: Player)
 	local state = PlayerState.get(player)
-	local home = HomeService.findByOwner(player)
+	local home = HomeService.findByMember(player)
 	if not state or not home or busy[player] or home.alive or not Workspace:GetAttribute("RoundActive") then
 		return
 	end
 	busy[player] = true
 	local used = consume(player, state, "revives")
 	busy[player] = nil
-	if used and home.owner == player then
+	if used and HomeService.findByMember(player) == home then
 		HomeService.revive(home)
 		PlayerState.sync(player)
 		noticeRemote:FireAllClients(string.format("💖 %s님이 되살아났어요!", player.DisplayName), "info")
@@ -125,7 +125,7 @@ end
 
 local function usePlunger(player: Player)
 	local state = PlayerState.get(player)
-	local home = HomeService.findByOwner(player)
+	local home = HomeService.findByMember(player)
 	local time = Workspace:GetServerTimeNow()
 	if not state or not home or busy[player] then
 		return

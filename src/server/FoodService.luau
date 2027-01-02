@@ -38,7 +38,8 @@ local function addSpot(spot: TownBuilder.FoodSpot, notice: RemoteEvent)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText = Config.SourceNames[source]
 	prompt.ActionText = if source == "trash" then "뒤져 먹기" else "먹기"
-	prompt.MaxActivationDistance = 9
+	-- 실내 음식은 벽 밖에서 먹을 수 없도록 거리를 줄인다.
+	prompt.MaxActivationDistance = if source == "restaurant" or source == "building" then 6 else 9
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = spot.part
 
@@ -54,7 +55,7 @@ local function addSpot(spot: TownBuilder.FoodSpot, notice: RemoteEvent)
 
 	prompt.Triggered:Connect(function(player)
 		local state = PlayerState.get(player)
-		local home = HomeService.findByOwner(player)
+		local home = HomeService.findByMember(player)
 		if not prompt.Enabled or not state then
 			return
 		end

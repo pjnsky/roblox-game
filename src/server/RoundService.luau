@@ -1,5 +1,5 @@
 --!strict
--- 판 시작과 끝. 마지막까지 남거나, 시간이 끝났을 때 게이지가 가장 높은 집이 이긴다.
+-- 5:5 팀전의 시작과 끝. 상대 팀 집이 탈락하거나, 시간이 끝났을 때 집 게이지가 높은 팀이 이긴다.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage:WaitForChild("Config") :: ModuleScript) :: any
 local HomeService = require(script.Parent.HomeService)
 local PlayerState = require(script.Parent.PlayerState)
+local TeamAmmo = require(script.Parent.TeamAmmo)
 local Balance = Config.Balance
 
 local RoundService = {}
@@ -19,64 +20,48 @@ local function setPhase(active: boolean, seconds: number)
 end
 
 function RoundService.sendHome(player: Player)
-	local home = HomeService.findByOwner(player)
+	local home = HomeService.findByMember(player)
 	local character = player.Character
 	if home and character then
 		character:PivotTo(HomeService.getEntrance(home))
 	end
 end
 
--- 승부가 난 상태인지: 한 집만 남았거나 살아 있는 사람이 없다.
+-- 승부가 난 상태인지: 한 팀 집이 탈락했거나 대결장에 사람이 없다.
 local function isDecided(): boolean
-	local alive = HomeService.getAlive()
-	if #alive <= 1 then
-		return true
-	end
-	for _, home in alive do
-		if home.owner then
-			return false
-		end
-	end
-	return true
+	return #HomeService.getAlive() < #HomeService.getAll() or not HomeService.hasHumans()
 end
 
 local function announceWinner(notice: RemoteEvent)
-	local best = 0
-	local winners: { HomeService.Home } = {}
-	for _, home in HomeService.getAlive() do
-		local gauge = math.ceil(home.gauge)
-		if gauge > best then
-			best = gauge
-			winners = { home }
-		elseif gauge == best then
-			table.insert(winners, home)
-		end
-	end
-	if #winners == 0 then
-		notice:FireAllClients("판이 끝났어요. 이번에는 이긴 집이 없어요!", "info")
+	local totals = HomeService.getTeamTotals()
+	local score = string.format("🔴 %d : %d 🔵", totals[1], totals[2])
+	if totals[1] == totals[2] then
+		notice:FireAllClients("🤝 비겼어요! " .. score, "info")
 		return
 	end
-	local names: { string } = {}
-	for _, home in winners do
-		table.insert(names, HomeService.getName(home))
-		local owner = home.owner
-		local state = if owner then PlayerState.get(owner) else nil
-		if owner and state then
+	local winner = if totals[1] > totals[2] then 1 else 2
+	for _, member in HomeService.getAll()[winner].members do
+		local state = PlayerState.get(member)
+		if state then
 			state.wins += 1
-			PlayerState.sync(owner)
+			PlayerState.sync(member)
 		end
 	end
-	notice:FireAllClients(string.format("👑 똥 대장: %s (게이지 %d)", table.concat(names, ", "), best), "good")
+	notice:FireAllClients(string.format("👑 %s 승리! %s", Config.Teams[winner].name, score), "good")
 end
 
 local function playRound(notice: RemoteEvent)
 	HomeService.resetAll()
+	TeamAmmo.reset()
+	Workspace:SetAttribute("RoundId", ((Workspace:GetAttribute("RoundId") :: number?) or 0) + 1)
 	for _, player in Players:GetPlayers() do
-		PlayerState.resetRound(player)
-		RoundService.sendHome(player)
+		if HomeService.findByMember(player) then
+			PlayerState.resetRound(player)
+			RoundService.sendHome(player)
+		end
 	end
 	setPhase(true, Balance.RoundSeconds)
-	notice:FireAllClients("📢 시작! 음식을 먹고 우리 집에 똥을 쌓으세요!", "good")
+	notice:FireAllClients("📢 5:5 팀전 시작! 집에 똥을 쌓고 상대 팀에게 똥을 던지세요!", "good")
 
 	local endsAt = Workspace:GetServerTimeNow() + Balance.RoundSeconds
 	local decidedFor = 0
@@ -90,7 +75,7 @@ end
 function RoundService.start(notice: RemoteEvent)
 	task.spawn(function()
 		while true do
-			if #Players:GetPlayers() == 0 then
+			if not HomeService.hasHumans() then -- 모두 로비에 있으면 기다린다
 				setPhase(false, 0)
 				task.wait(1)
 				continue

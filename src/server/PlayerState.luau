@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config") :: ModuleScript) :: any
+local Freeze = require(script.Parent.Freeze)
 local Balance = Config.Balance
 
 export type State = {
@@ -14,6 +15,10 @@ export type State = {
 	revives: number,
 	speedUntil: number,
 	nextPoopAt: number,
+	nextThrowAt: number,
+	chargeStartedAt: number?, -- 던지려고 힘을 모으기 시작한 시각
+	freezeSafeUntil: number,
+	unfreeze: (() -> ())?,
 	nextPlungerAt: number,
 }
 
@@ -48,6 +53,10 @@ function PlayerState.open(player: Player): State
 		revives = 0,
 		speedUntil = 0,
 		nextPoopAt = 0,
+		nextThrowAt = 0,
+		chargeStartedAt = nil,
+		freezeSafeUntil = 0,
+		unfreeze = nil,
 		nextPlungerAt = 0,
 	}
 	states[player] = state
@@ -90,6 +99,7 @@ function PlayerState.sync(player: Player)
 	player:SetAttribute("Plungers", state.plungers)
 	player:SetAttribute("Revives", state.revives)
 	player:SetAttribute("PlungerReadyAt", state.nextPlungerAt)
+	player:SetAttribute("ThrowReadyAt", state.nextThrowAt)
 	setStat(player, "승리", state.wins)
 	PlayerState.applySpeed(player)
 end
@@ -106,10 +116,34 @@ function PlayerState.boostSpeed(player: Player, seconds: number)
 	end)
 end
 
+-- 캐릭터를 그 자리에 굳힌다. 이미 굳었거나 방금 풀려난 상태면 false를 돌려준다.
+function PlayerState.freeze(player: Player, seconds: number): boolean
+	local state = states[player]
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local time = Workspace:GetServerTimeNow()
+	if not state or not character or not root or not root:IsA("BasePart") or state.unfreeze or time < state.freezeSafeUntil then
+		return false
+	end
+	state.unfreeze = Freeze.start(character, root, seconds, function()
+		state.unfreeze = nil
+		state.freezeSafeUntil = Workspace:GetServerTimeNow() + Balance.ThrowSafeSeconds
+		player:SetAttribute("Frozen", false)
+	end)
+	state.chargeStartedAt = nil
+	player:SetAttribute("Frozen", true)
+	return true
+end
+
 function PlayerState.resetRound(player: Player)
 	local state = states[player]
 	if state then
+		local unfreeze = state.unfreeze
+		if unfreeze then
+			unfreeze()
+		end
 		state.belly = {}
+		state.chargeStartedAt = nil
 		state.speedUntil = 0
 		PlayerState.sync(player)
 	end
