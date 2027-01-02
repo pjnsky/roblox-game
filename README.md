@@ -3,7 +3,8 @@
 깨비(Pickle)와 Claude Code가 함께 만드는 Roblox 게임 합작 저장소입니다.
 
 - 공개 저장소: https://github.com/pjnsky/roblox-game
-- 현재 상태: **초기 뼈대(스캐폴딩)만 있는 상태** — 게임 컨셉은 아직 미정이며, 정해지면 [`docs/CONCEPT.md`](docs/CONCEPT.md)에 채웁니다.
+- 게임: **서울 보험왕 (가제)** — 서울 도심에서 접속한 사람들과 경쟁하는 보험 판매 게임. 자세한 내용은 [`docs/CONCEPT.md`](docs/CONCEPT.md)에 있습니다.
+- 현재 상태: 첫 플레이 버전. 밸런스 수치는 임시값입니다.
 
 ## 협업 흐름
 
@@ -23,17 +24,26 @@ roblox-game/
 ├── default.project.json     # Rojo 프로젝트 매핑
 ├── CLAUDE.md                # Claude Code용 저장소 규칙
 ├── docs/
-│   └── CONCEPT.md           # 게임 컨셉 템플릿 (미정)
+│   └── CONCEPT.md           # 게임 컨셉과 미정 항목
 └── src/
-    ├── server/init.server.luau   # → ServerScriptService (서버 진입점)
-    ├── client/init.client.luau   # → StarterPlayerScripts (클라이언트 진입점)
-    └── shared/Config.luau        # → ReplicatedStorage (공용 설정·모듈)
+    ├── server/                   # → ServerScriptService.server
+    │   ├── init.server.luau      #   서버 진입점
+    │   ├── CityBuilder.luau      #   서울 맵 생성
+    │   ├── CustomerService.luau  #   고객과 상담 진행
+    │   ├── ConsultLogic.luau     #   5단계 판정 규칙
+    │   ├── RoundService.luau     #   보험왕 라운드
+    │   ├── UpgradeService.luau   #   강화 구매
+    │   └── PlayerData.luau       #   기록 저장
+    ├── client/init.client.luau   # → StarterPlayerScripts.client (화면)
+    └── shared/                   # → ReplicatedStorage
+        ├── Config.luau           #   게임 수치·아이템·힌트
+        └── Insurance.luau        #   보험 상품·직급
 ```
 
 | 로컬 경로 | Roblox Studio 위치 |
 | --- | --- |
-| `src/server` | `ServerScriptService` |
-| `src/client` | `StarterPlayer.StarterPlayerScripts` |
+| `src/server` | `ServerScriptService.server` |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.client` |
 | `src/shared` | `ReplicatedStorage` |
 
 ## 맥북 초기 실행 (처음 한 번)
