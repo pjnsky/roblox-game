@@ -1,6 +1,6 @@
 --!strict
 -- 똥 던지기: 누르고 있으면 힘이 모이고, 놓으면 배 속 똥 하나가 포물선으로 날아간다. 맞은 상대는 잠깐 움직이지 못한다.
--- 클라이언트는 "누름/놓음"만 보내고, 모은 힘·방향·명중은 모두 서버가 정한다.
+-- 클라이언트는 "누름/놓음"과 화면이 보는 방향만 보내고, 모은 힘과 명중은 서버가 정한다.
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,13 +13,12 @@ local Freeze = require(script.Parent.Freeze)
 local PlayerState = require(script.Parent.PlayerState)
 local PoopLogic = require(script.Parent.PoopLogic)
 local TeamAmmo = require(script.Parent.TeamAmmo)
+local ThrowMath = require(ReplicatedStorage:WaitForChild("ThrowMath") :: ModuleScript) :: any
 local Balance = Config.Balance
 
 local ThrowService = {}
 
 local HIT_RADIUS = 3 -- 똥 중심이 이 거리 안을 지나가면 맞은 것으로 본다
-local AIM_COS = math.cos(math.rad(20)) -- 바라보는 방향에서 이 각도 안의 상대 쪽으로 좌우만 맞춰 준다. 거리는 직접 맞춰야 한다
-local MAX_FLIGHT_SECONDS = 4
 local SPLAT_SECONDS = 4 -- 바닥에 묻은 똥 자국이 남는 시간
 
 local rng = Random.new()
@@ -98,21 +97,16 @@ local function flat(vector: Vector3): Vector3
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
--- 던질 좌우 방향(수평 단위 벡터)
-local function aim(team: number, root: BasePart): Vector3
-	local look = flat(root.CFrame.LookVector)
-	look = if look.Magnitude > 0.01 then look.Unit else Vector3.zAxis
-	local direction = look
-	local nearest = Balance.ThrowMaxRange
-	for _, enemy in getEnemies(team) do
-		local offset = flat(enemy.root.Position - root.Position)
-		local distance = offset.Magnitude
-		if distance > 0.1 and distance < nearest and offset.Unit:Dot(look) >= AIM_COS then
-			nearest = distance
-			direction = offset.Unit
+-- 화면이 보던 수평 방향. 클라이언트가 보낸 값이 이상하면 캐릭터가 바라보는 쪽을 쓴다.
+local function readDirection(sent: unknown, root: BasePart): Vector3
+	if typeof(sent) == "Vector3" then
+		local direction = flat(sent :: Vector3)
+		if direction.Magnitude > 0.01 and direction.Magnitude < 10 then
+			return direction.Unit
 		end
 	end
-	return direction
+	local look = flat(root.CFrame.LookVector)
+	return if look.Magnitude > 0.01 then look.Unit else Vector3.zAxis
 end
 
 local function makeBlob(name: string, kind: string): Part
@@ -195,16 +189,13 @@ function ThrowService.launch(thrower: Fighter, origin: Vector3, direction: Vecto
 	ball.Parent = Workspace
 
 	local params = wallParams()
-	local angle = math.rad(Balance.ThrowAngle)
-	local speed = PoopLogic.launchSpeed(range, Balance.ThrowGravity, angle)
-	local velocity = direction * speed * math.cos(angle) + Vector3.yAxis * speed * math.sin(angle)
-	local gravity = Vector3.yAxis * -Balance.ThrowGravity
+	local velocity = ThrowMath.launchVelocity(direction, range)
 	local position = origin
 	local flown = 0
 	local connection: RBXScriptConnection
 	connection = RunService.Heartbeat:Connect(function(deltaTime)
-		local step = velocity * deltaTime + gravity * (deltaTime * deltaTime / 2)
-		velocity += gravity * deltaTime
+		local step = ThrowMath.step(velocity, deltaTime)
+		velocity += ThrowMath.GRAVITY * deltaTime
 		flown += deltaTime
 		local surface = Workspace:Raycast(position, step, params)
 		if surface then
@@ -224,7 +215,7 @@ function ThrowService.launch(thrower: Fighter, origin: Vector3, direction: Vecto
 		if kind == "rainbow" then
 			ball.Color = Color3.fromHSV(flown * 2 % 1, 0.75, 1)
 		end
-		if hit or surface or flown >= MAX_FLIGHT_SECONDS then
+		if hit or surface or flown >= ThrowMath.MAX_FLIGHT_SECONDS then
 			connection:Disconnect()
 			ball:Destroy()
 			if hit then
@@ -260,7 +251,7 @@ local function canThrow(player: Player, state: PlayerState.State): boolean
 	return true
 end
 
-local function onThrow(player: Player, pressed: unknown)
+local function onThrow(player: Player, pressed: unknown, sentDirection: unknown)
 	local state = PlayerState.get(player)
 	local time = Workspace:GetServerTimeNow()
 	if not state then
@@ -287,9 +278,8 @@ local function onThrow(player: Player, pressed: unknown)
 	end
 	state.nextThrowAt = time + Balance.ThrowCooldown
 	PlayerState.sync(player)
-	local power = math.clamp((time - startedAt) / Balance.ThrowChargeSeconds, 0, 1)
-	local range = Balance.ThrowMinRange + (Balance.ThrowMaxRange - Balance.ThrowMinRange) * power
-	ThrowService.launch(fighter, fighter.root.Position + Vector3.yAxis * 1.5, aim(home.team, fighter.root), range, kind)
+	local range = ThrowMath.rangeFor(time - startedAt)
+	ThrowService.launch(fighter, fighter.root.Position + ThrowMath.ORIGIN_OFFSET, readDirection(sentDirection, fighter.root), range, kind)
 end
 
 function ThrowService.start(throwRemote: RemoteEvent, notice: RemoteEvent)

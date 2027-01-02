@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config") :: ModuleScript) :: any
+local ThrowMath = require(ReplicatedStorage:WaitForChild("ThrowMath") :: ModuleScript) :: any
 local Balance = Config.Balance
 
 local player = Players.LocalPlayer
@@ -151,6 +152,24 @@ end
 -- 던지기: 누르고 있으면 힘이 모이고 놓으면 날아간다. 실제 힘은 서버가 시간을 재서 정하고, 여기서는 게이지만 보여 준다.
 local throwInput: InputObject? = nil
 local chargeStartedAt: number? = nil
+-- 화면이 보는 수평 방향. 똑바로 아래나 위를 보고 있으면 캐릭터가 보는 쪽
+local function aimDirection(root: BasePart): Vector3
+	local camera = Workspace.CurrentCamera
+	for _, look in { if camera then camera.CFrame.LookVector else Vector3.zero, root.CFrame.LookVector } do
+		local direction = Vector3.new(look.X, 0, look.Z)
+		if direction.Magnitude > 0.01 then
+			return direction.Unit
+		end
+	end
+	return Vector3.zAxis
+end
+
+local function getRoot(): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
 local function pressThrow(input: InputObject)
 	if throwInput or Workspace:GetServerTimeNow() < ((player:GetAttribute("ThrowReadyAt") :: number?) or 0) then
 		return
@@ -165,7 +184,8 @@ local function releaseThrow()
 	if throwInput then
 		throwInput = nil
 		if chargeStartedAt then
-			throwRemote:FireServer(false)
+			local root = getRoot()
+			throwRemote:FireServer(false, if root then aimDirection(root) else nil)
 		end
 		chargeStartedAt = nil
 	end
@@ -437,4 +457,112 @@ RunService.Heartbeat:Connect(function()
 	local wait = math.ceil(((player:GetAttribute("PlungerReadyAt") :: number?) or 0) - now)
 	local plungers = (player:GetAttribute("Plungers") :: number?) or 0
 	plungerButton.Text = if wait > 0 then string.format("🪠 %d초", wait) else string.format("🪠 뚜러뻥 %d개 [R]", plungers)
+end)
+
+-- 조준 표시: 힘을 모으는 동안 날아갈 길(점)과 떨어질 자리(원)를 나만 보이게 그린다.
+local AIM_STEP = 1 / 30
+local AIM_DOTS = 12
+local aimFolder = Instance.new("Folder")
+aimFolder.Name = "AimMarker"
+
+local function makeAimPart(shape: Enum.PartType, size: Vector3, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Shape = shape
+	part.Size = size
+	part.Color = color
+	part.Material = Enum.Material.Neon
+	part.Transparency = 0.3
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Parent = aimFolder
+	return part
+end
+local aimRing = makeAimPart(Enum.PartType.Cylinder, Vector3.new(0.15, 6, 6), PINK)
+local aimCenter = makeAimPart(Enum.PartType.Cylinder, Vector3.new(0.25, 1.6, 1.6), WHITE)
+local aimDots: { Part } = {}
+for index = 1, AIM_DOTS do
+	aimDots[index] = makeAimPart(Enum.PartType.Ball, Vector3.one * 0.5, WHITE)
+end
+
+local aimParams: RaycastParams? = nil
+local aimHumanoid: Humanoid? = nil
+
+-- 서버처럼 사람과 봇은 통과시키고 땅과 벽만 맞힌다.
+local function startAim(root: BasePart): RaycastParams
+	local characters: { Instance } = {}
+	for _, child in Workspace:GetChildren() do
+		if child:FindFirstChildOfClass("Humanoid") then
+			table.insert(characters, child)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = characters
+	params.RespectCanCollide = true
+	aimParams = params
+	local humanoid = (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.AutoRotate = false -- 걷는 쪽이 아니라 화면이 보는 쪽으로 몸을 돌린다
+		aimHumanoid = humanoid
+	end
+	aimFolder.Parent = Workspace
+	return params
+end
+
+local function stopAim()
+	if aimParams then
+		aimParams = nil
+		aimFolder.Parent = nil
+		if aimHumanoid then
+			aimHumanoid.AutoRotate = true
+			aimHumanoid = nil
+		end
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	local startedAt = chargeStartedAt
+	local root = getRoot()
+	if not startedAt or not root or player:GetAttribute("Frozen") then
+		stopAim()
+		return
+	end
+	local params = aimParams or startAim(root)
+	local direction = aimDirection(root)
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + direction)
+
+	local position = root.Position + ThrowMath.ORIGIN_OFFSET
+	local velocity = ThrowMath.launchVelocity(direction, ThrowMath.rangeFor(os.clock() - startedAt))
+	local points: { Vector3 } = {}
+	local surface: RaycastResult? = nil
+	for _ = 1, math.ceil(ThrowMath.MAX_FLIGHT_SECONDS / AIM_STEP) do
+		local step = ThrowMath.step(velocity, AIM_STEP)
+		velocity += ThrowMath.GRAVITY * AIM_STEP
+		surface = Workspace:Raycast(position, step, params)
+		if surface then
+			break
+		end
+		position += step
+		table.insert(points, position)
+	end
+
+	for index, dot in aimDots do
+		local point = points[math.ceil(index / AIM_DOTS * #points)]
+		dot.Transparency = if point then 0.3 else 1
+		if point then
+			dot.Position = point
+		end
+	end
+	aimRing.Transparency = if surface then 0.45 else 1
+	aimCenter.Transparency = if surface then 0.1 else 1
+	if surface then
+		local normal = surface.Normal
+		local up = if math.abs(normal.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis
+		local cframe = CFrame.lookAt(surface.Position + normal * 0.15, surface.Position + normal * 2, up) * CFrame.Angles(0, math.pi / 2, 0)
+		aimRing.CFrame = cframe
+		aimCenter.CFrame = cframe
+	end
 end)
