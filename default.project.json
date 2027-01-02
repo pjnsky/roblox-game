@@ -3,11 +3,15 @@
   "tree": {
     "$className": "DataModel",
     "ServerScriptService": {
-      "$path": "src/server"
+      "server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "$path": "src/client"
+        "client": {
+          "$path": "src/client"
+        }
       }
     },
     "ReplicatedStorage": {
