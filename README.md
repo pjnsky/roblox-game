@@ -3,7 +3,8 @@
 깨비(Pickle)와 Claude Code가 함께 만드는 Roblox 게임 합작 저장소입니다.
 
 - 공개 저장소: https://github.com/pjnsky/roblox-game
-- 현재 상태: **초기 뼈대(스캐폴딩)만 있는 상태** — 게임 컨셉은 아직 미정이며, 정해지면 [`docs/CONCEPT.md`](docs/CONCEPT.md)에 채웁니다.
+- 게임: **똥 만들기 게임 (가제)** — 음식을 먹고 우리 집에 똥을 쌓아 지키는 코믹 멀티플레이 게임. 규칙은 [`docs/POOP_GAME.md`](docs/POOP_GAME.md)에 있습니다.
+- 현재 상태: 첫 플레이 버전. 숫자 조절은 [`src/shared/Config.luau`](src/shared/Config.luau) 맨 위에서 합니다.
 
 ## 협업 흐름
 
@@ -23,17 +24,28 @@ roblox-game/
 ├── default.project.json     # Rojo 프로젝트 매핑
 ├── CLAUDE.md                # Claude Code용 저장소 규칙
 ├── docs/
-│   └── CONCEPT.md           # 게임 컨셉 템플릿 (미정)
+│   ├── CONCEPT.md           # 컨셉 요약과 결정 기록
+│   └── POOP_GAME.md         # 게임 규칙
 └── src/
-    ├── server/init.server.luau   # → ServerScriptService (서버 진입점)
-    ├── client/init.client.luau   # → StarterPlayerScripts (클라이언트 진입점)
-    └── shared/Config.luau        # → ReplicatedStorage (공용 설정·모듈)
+    ├── server/                   # → ServerScriptService.server
+    │   ├── init.server.luau      #   서버 진입점
+    │   ├── TownBuilder.luau      #   동네 맵 생성
+    │   ├── HomeService.luau      #   집 게이지·웅덩이·보호막
+    │   ├── FoodService.luau      #   음식 리스폰과 먹기
+    │   ├── PoopService.luau      #   똥 싸기와 숨은 스킬
+    │   ├── PoopLogic.luau        #   확률 규칙
+    │   ├── RoundService.luau     #   판 시작·승패
+    │   ├── BotService.luau       #   봇 이웃
+    │   ├── ShopService.luau      #   로벅스 상점
+    │   └── PlayerState.luau      #   플레이어 상태
+    ├── client/init.client.luau   # → StarterPlayerScripts.client (화면)
+    └── shared/Config.luau        # → ReplicatedStorage (밸런스·상품 ID)
 ```
 
 | 로컬 경로 | Roblox Studio 위치 |
 | --- | --- |
-| `src/server` | `ServerScriptService` |
-| `src/client` | `StarterPlayer.StarterPlayerScripts` |
+| `src/server` | `ServerScriptService.server` |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.client` |
 | `src/shared` | `ReplicatedStorage` |
 
 ## 맥북 초기 실행 (처음 한 번)

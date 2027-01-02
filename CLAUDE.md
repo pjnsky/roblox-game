@@ -14,8 +14,8 @@
 
 | 로컬 경로 | Roblox Studio 위치 | 용도 |
 | --- | --- | --- |
-| `src/server/` | `ServerScriptService` | 서버 전용 로직 (진입점: `init.server.luau`) |
-| `src/client/` | `StarterPlayer.StarterPlayerScripts` | 플레이어 클라이언트 로직 (진입점: `init.client.luau`) |
+| `src/server/` | `ServerScriptService.server` | 서버 전용 로직 (진입점: `init.server.luau`) |
+| `src/client/` | `StarterPlayer.StarterPlayerScripts.client` | 플레이어 클라이언트 로직 (진입점: `init.client.luau`) |
 | `src/shared/` | `ReplicatedStorage` | 서버·클라이언트 공용 모듈 (예: `Config.luau`) |
 
 - 파일 이름 규칙: 서버 스크립트는 `*.server.luau`, 클라이언트 스크립트는 `*.client.luau`, 모듈은 `*.luau`.
