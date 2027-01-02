@@ -108,7 +108,7 @@ export type ProductKey = "revive" | "shoes" | "plunger"
 
 local Config = {
 	GameName = "똥 만들기 게임",
-	Version = "0.9.0",
+	Version = "0.10.0",
 	Balance = Balance,
 	ProductIds = ProductIds,
 	StudioTestPurchase = StudioTestPurchase,

@@ -46,9 +46,4 @@ function PoopLogic.takeForThrow(belly: { string }): string?
 	return nil
 end
 
--- 평평한 땅에서 range만큼 날아가는 데 필요한 처음 속도 (포물선 공식)
-function PoopLogic.launchSpeed(range: number, gravity: number, angle: number): number
-	return math.sqrt(range * gravity / math.sin(2 * angle))
-end
-
 return PoopLogic
